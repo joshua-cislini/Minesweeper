@@ -24,7 +24,7 @@ BasedOnStyle: LLVM
 
 # Language this section applies to (Cpp, Java, JavaScript, Json, ObjC, Proto,
 # TableGen, TextProto, Verilog, CSharp). Only needed in multi-section files.
-Language: Cpp
+Language: C
 
 # Extra indent/outdent of access modifiers (public:/private:) relative to
 # the class body.
@@ -37,7 +37,7 @@ IndentWidth: 4
 ColumnLimit: 0
 
 # Indent width used for continuation lines (wrapped expressions).
-ContinuationIndentWidth: 8
+ContinuationIndentWidth: 4
 
 # Use tab characters for indentation instead of spaces (Never, ForIndentation,
 # ForContinuationAndIndentation, AlignWithSpaces, Always).

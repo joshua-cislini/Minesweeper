@@ -1,4 +1,7 @@
-#define SDL_MAIN_HANDLED
+/**
+ * @file main.c
+ * @brief Application entry point, SDL2 lifecycle management, event loop, and timer display.
+ */
 
 #include "definition.h"
 #include "demineur.h"
@@ -9,14 +12,15 @@
 #include <string.h>
 #include <time.h>
 
-/* Injected by the Makefile from config.mk; fallbacks keep other tools happy. */
+/* Injected by the Makefile from config.mk; fallbacks keep standalone builds happy. */
 #ifndef PROJECT_NAME
 #define PROJECT_NAME "Minesweeper"
 #endif
 #ifndef PROJECT_VERSION
-#define PROJECT_VERSION "0.1.0"
+#define PROJECT_VERSION "0.1.1"
 #endif
 
+/** Paths to all BMP tile textures indexed by `listoftexture_t`. */
 static const char *const texture_files[eNberOfTexture] = {
 		[eEmpty] = "img\\empty.bmp",
 		[eOne] = "img\\one.bmp",
@@ -33,39 +37,69 @@ static const char *const texture_files[eNberOfTexture] = {
 		[eRedbomb] = "img\\redbomb.bmp",
 };
 
+/**
+ * @brief Updates the SDL window title with the project name, status, and optional `mm:ss` timer.
+ *
+ * @param window          Active SDL window.
+ * @param status          Short status text (e.g. `"Time"`, `"WINNER! Time"`, `"Game Over"`).
+ * @param elapsed_seconds Non-negative elapsed time in seconds.
+ */
+static void updateWindowTitle(SDL_Window *window, const char *status, int elapsed_seconds) {
+	char title[128];
+	int mins = elapsed_seconds / 60;
+	int secs = elapsed_seconds % 60;
+	(void)snprintf(title, sizeof(title), "%s %s | %s: %02d:%02d", PROJECT_NAME, PROJECT_VERSION, status, mins, secs);
+	SDL_SetWindowTitle(window, title);
+}
+
+/**
+ * @brief Handles game transition and celebratory presentation when the player wins.
+ */
+static void handleVictory(SDL_Window *window, SDL_Renderer *renderer, SDL_Texture **textures, case_t grid[MAX_LINE][MAX_COLUMN], Uint32 start_ticks, int *state) {
+	*state = STATE_WIN;
+
+	int total_sec = (int)((SDL_GetTicks() - start_ticks) / 1000);
+	int mins = total_sec / 60;
+	int secs = total_sec % 60;
+
+	updateWindowTitle(window, "WINNER! Time", total_sec);
+	printf("Win!!!\nTime elapsed : % 02d : % 02d(% d seconds)\nPress 's' to restart the game.\n", mins, secs, total_sec);
+
+	winAnimation(renderer, textures, grid);
+}
+
 int main(int argc, char *argv[]) {
+	/* Support `--version` CLI query without initializing a GUI window. */
 	if(argc > 1 && strcmp(argv[1], "--version") == 0) {
 		printf("%s %s\n", PROJECT_NAME, PROJECT_VERSION);
 		return EXIT_SUCCESS;
 	}
 
-	srand((unsigned int)time(nullptr)); // Initialize random number generator
+	/* Seed PRNG once for randomized mine placement. */
+	srand((unsigned int)time(nullptr));
 
-	case_t grid[MAX_LINE][MAX_COLUMN] = {}; // 2D grid initialized to 0 / false
-	int state = STATE_IDLE;					// Current game state
-	Uint32 start_ticks = 0;					// Timestamp when 'S' was pressed
-	int last_sec = -1;						// Last displayed timer in seconds
+	case_t grid[MAX_LINE][MAX_COLUMN] = {};
+	int state = STATE_IDLE;
+	Uint32 start_ticks = 0;
+	int last_sec = -1;
 
-	SDL_Window *window = nullptr;	  // The window we'll be rendering to
-	SDL_Renderer *renderer = nullptr; // The renderer contained by the window
-	SDL_Event event;				  // To wait on event
-
-	// Initialize SDL
+	/* Initialize SDL video subsystem. */
 	if(SDL_Init(SDL_INIT_VIDEO) < 0) {
 		printf("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
 		return EXIT_FAILURE;
 	}
 
-	// Create window
-	window = SDL_CreateWindow(PROJECT_NAME " " PROJECT_VERSION, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_SHOWN);
+	/* Create centered application window sized to the configured grid. */
+	SDL_Window *window = SDL_CreateWindow(PROJECT_NAME " " PROJECT_VERSION, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_SHOWN);
 	if(window == nullptr) {
 		printf("Window could not be created! SDL_Error: %s\n", SDL_GetError());
 		SDL_Quit();
 		return EXIT_FAILURE;
 	}
+	updateWindowTitle(window, "Press 'S' to start", -1);
 
-	// Create renderer
-	renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+	/* Create hardware-accelerated 2D renderer. */
+	SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
 	if(renderer == nullptr) {
 		printf("Renderer could not be created! SDL_Error: %s\n", SDL_GetError());
 		SDL_DestroyWindow(window);
@@ -73,9 +107,8 @@ int main(int argc, char *argv[]) {
 		return EXIT_FAILURE;
 	}
 
-	SDL_Rect rectbutton = {0, 0, CASE_WIDTH, CASE_HEIGHT}; // Create rectangle to manage images
-	SDL_Texture *textures[eNberOfTexture] = {nullptr};	   // Unique array of texture pointers
-
+	/* Batch-load all BMP sprites into GPU textures and free staging surfaces. */
+	SDL_Texture *textures[eNberOfTexture] = {nullptr};
 	for(int i = 0; i < eNberOfTexture; i++) {
 		SDL_Surface *surface = SDL_LoadBMP(texture_files[i]);
 		if(surface == nullptr) {
@@ -86,227 +119,79 @@ int main(int argc, char *argv[]) {
 		}
 	}
 
-	// ********** START OF THE GAME LOGIC *********
-	// Waiting a mouse or keyboard event.
-	// Quit application when ESC was pressed or window is closed
+	/* Main event loop: polls with 100ms timeout to keep the title timer ticking smoothly. */
+	SDL_Event event;
 	while(true) {
 		int has_event = SDL_WaitEventTimeout(&event, 100);
 
-		// Update timer in window title during active gameplay
+		/* Refresh the live elapsed timer in the window title once per second while playing. */
 		if(state == STATE_RUN) {
 			int total_sec = (int)((SDL_GetTicks() - start_ticks) / 1000);
 			if(total_sec != last_sec) {
 				last_sec = total_sec;
-				int mins = total_sec / 60;
-				int secs = total_sec % 60;
-				char title[128];
-				(void)snprintf(title, sizeof(title), "%s %s | Time: %02d:%02d", PROJECT_NAME, PROJECT_VERSION, mins, secs);
-				SDL_SetWindowTitle(window, title);
+				updateWindowTitle(window, "Time", total_sec);
 			}
 		}
 
-		if(has_event == 0) {
-			continue;
-		}
+		if(has_event == 0) continue;
 
-		if(event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_ESCAPE)) {
-			break;
-		}
+		/* Exit cleanly when the window is closed or Escape is pressed. */
+		if(event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_ESCAPE)) break;
 
-		// Test on mouse event
-		if(event.type == SDL_MOUSEBUTTONDOWN) {
-			int x = 0, y = 0;
-			SDL_GetMouseState(&x, &y);
-			int col = x / CASE_WIDTH;
-			int line = y / CASE_HEIGHT;
+		/* Handle mouse interactions during active gameplay. */
+		if(event.type == SDL_MOUSEBUTTONDOWN && state == STATE_RUN) {
+			int col = event.button.x / CASE_WIDTH;
+			int line = event.button.y / CASE_HEIGHT;
 
-			printf("Mouse event button down\n");
-			printf(" mouse x position : %d\n", x);
-			printf(" mouse y position : %d\n", y);
-			printf(" case index of column : %d\n", col);
-			printf(" case index of line   : %d\n", line);
-
-			if(event.button.button == SDL_BUTTON_LEFT) {
-				printf(" left click\n");
-				if(state == STATE_RUN && col >= 0 && col < MAX_COLUMN && line >= 0 && line < MAX_LINE) {
+			if(col >= 0 && col < MAX_COLUMN && line >= 0 && line < MAX_LINE) {
+				if(event.button.button == SDL_BUTTON_LEFT) {
+					/* Ignore clicks on flagged or already-opened cells. */
 					if(!grid[line][col].flag && !grid[line][col].open) {
 						if(grid[line][col].bomb) {
 							showBomb(renderer, textures, grid, col, line);
 							state = STATE_LOST;
 							int total_sec = (int)((SDL_GetTicks() - start_ticks) / 1000);
-							int mins = total_sec / 60;
-							int secs = total_sec % 60;
-							char title[128];
-							(void)snprintf(title, sizeof(title), "%s %s | Game Over (%02d:%02d)", PROJECT_NAME, PROJECT_VERSION, mins, secs);
-							SDL_SetWindowTitle(window, title);
+							updateWindowTitle(window, "Game Over", total_sec);
 							printf("GAME OVER!!!\n");
 							printf("Press 's' to restart the game\n");
 						} else {
 							checkCaseAround(renderer, textures, grid, col, line);
 							if(checkWin(grid)) {
-								state = STATE_WIN;
-								int total_sec = (int)((SDL_GetTicks() - start_ticks) / 1000);
-								int mins = total_sec / 60;
-								int secs = total_sec % 60;
-								char title[128];
-								(void)snprintf(title, sizeof(title), "%s %s | WINNER! Time: %02d:%02d", PROJECT_NAME, PROJECT_VERSION, mins, secs);
-								SDL_SetWindowTitle(window, title);
-								printf("Win!!!\n");
-								printf("Time elapsed: %02d:%02d (%d seconds)\n", mins, secs, total_sec);
-								printf("Press 's' to restart the game.\n");
-								winAnimation(renderer, textures, grid);
+								handleVictory(window, renderer, textures, grid, start_ticks, &state);
 							}
 						}
 					}
-				}
-			} else if(event.button.button == SDL_BUTTON_RIGHT) {
-				printf(" right click\n");
-				if(state == STATE_RUN && col >= 0 && col < MAX_COLUMN && line >= 0 && line < MAX_LINE) {
+				} else if(event.button.button == SDL_BUTTON_RIGHT) {
 					toggleFlag(renderer, textures, grid, col, line);
 					if(checkWin(grid)) {
-						state = STATE_WIN;
-						int total_sec = (int)((SDL_GetTicks() - start_ticks) / 1000);
-						int mins = total_sec / 60;
-						int secs = total_sec % 60;
-						char title[128];
-						(void)snprintf(title, sizeof(title), "%s %s | WINNER! Time: %02d:%02d", PROJECT_NAME, PROJECT_VERSION, mins, secs);
-						SDL_SetWindowTitle(window, title);
-						printf("Win!!!\n");
-						printf("Time elapsed: %02d:%02d (%d seconds)\n", mins, secs, total_sec);
-						printf("Press 's' to restart the game.\n");
-						winAnimation(renderer, textures, grid);
+						handleVictory(window, renderer, textures, grid, start_ticks, &state);
 					}
 				}
-			} else if(event.button.button == SDL_BUTTON_MIDDLE) {
-				printf(" middle click\n");
 			}
 		}
 
-		// Test on keyboard event
-		if(event.type == SDL_KEYDOWN) {
-			SDL_Texture *selectedTexture = nullptr;
-
-			switch(event.key.keysym.scancode) {
-				case SDL_SCANCODE_1:
-				case SDL_SCANCODE_KP_1:
-					printf("1 down event\n");
-					selectedTexture = textures[eOne];
-					break;
-
-				case SDL_SCANCODE_2:
-				case SDL_SCANCODE_KP_2:
-					printf("2 down event\n");
-					selectedTexture = textures[eTwo];
-					break;
-
-				case SDL_SCANCODE_3:
-				case SDL_SCANCODE_KP_3:
-					printf("3 down event\n");
-					selectedTexture = textures[eThree];
-					break;
-
-				case SDL_SCANCODE_4:
-				case SDL_SCANCODE_KP_4:
-					printf("4 down event\n");
-					selectedTexture = textures[eFour];
-					break;
-
-				case SDL_SCANCODE_5:
-				case SDL_SCANCODE_KP_5:
-					printf("5 down event\n");
-					selectedTexture = textures[eFive];
-					break;
-
-				case SDL_SCANCODE_6:
-				case SDL_SCANCODE_KP_6:
-					printf("6 down event\n");
-					selectedTexture = textures[eSix];
-					break;
-
-				case SDL_SCANCODE_7:
-				case SDL_SCANCODE_KP_7:
-					printf("7 down event\n");
-					selectedTexture = textures[eSeven];
-					break;
-
-				case SDL_SCANCODE_8:
-				case SDL_SCANCODE_KP_8:
-					printf("8 down event\n");
-					selectedTexture = textures[eEight];
-					break;
-
-				case SDL_SCANCODE_B:
-					printf("B down event\n");
-					selectedTexture = textures[eBomb];
-					break;
-
-				case SDL_SCANCODE_C:
-					printf("C down event\n");
-					selectedTexture = textures[eCase];
-					break;
-
-				case SDL_SCANCODE_E:
-					printf("E down event\n");
-					selectedTexture = textures[eEmpty];
-					break;
-
-				case SDL_SCANCODE_F:
-					printf("F down event\n");
-					selectedTexture = textures[eFlag];
-					break;
-
-				case SDL_SCANCODE_N: {
-					printf("N down event\n");
-					int random_number = (rand() % 10) + 1;
-					printf(" the random number is : %d\n", random_number);
-					break;
-				}
-
-				case SDL_SCANCODE_R:
-					printf("R down event\n");
-					selectedTexture = textures[eRedbomb];
-					break;
-
-				case SDL_SCANCODE_S: {
-					if(state == STATE_IDLE || state == STATE_LOST || state == STATE_WIN) {
-						printf("Start\n");
-						creationGrid(renderer, textures, grid);
-						state = STATE_RUN;
-						start_ticks = SDL_GetTicks();
-						last_sec = -1;
-						char title[128];
-						(void)snprintf(title, sizeof(title), "%s %s | Time: 00:00", PROJECT_NAME, PROJECT_VERSION);
-						SDL_SetWindowTitle(window, title);
-					}
-					break;
-				}
-
-				default:
-					break;
-			}
-
-			// Show single image at the 0,0 position if a single texture was selected
-			if(selectedTexture != nullptr) {
-				rectbutton.x = 0;
-				rectbutton.y = 0;
-				SDL_QueryTexture(selectedTexture, nullptr, nullptr, &rectbutton.w, &rectbutton.h);
-				SDL_RenderCopy(renderer, selectedTexture, nullptr, &rectbutton);
-				SDL_RenderPresent(renderer);
+		/* Handle 'S' key to start or restart the game from Idle, Lost, or Won states. */
+		if(event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_S) {
+			if(state == STATE_IDLE || state == STATE_LOST || state == STATE_WIN) {
+				printf("Start\n");
+				creationGrid(renderer, textures, grid);
+				state = STATE_RUN;
+				start_ticks = SDL_GetTicks();
+				last_sec = -1;
+				updateWindowTitle(window, "Time", 0);
 			}
 		}
 	}
 
-	// Destroy textures
+	/* Cleanly release all SDL textures, renderer, window, and subsystems. */
 	for(int i = 0; i < eNberOfTexture; i++) {
 		if(textures[i] != nullptr) {
 			SDL_DestroyTexture(textures[i]);
 		}
 	}
 
-	// Destroy SDL objects
 	SDL_DestroyRenderer(renderer);
 	SDL_DestroyWindow(window);
-
 	SDL_Quit();
 
 	return EXIT_SUCCESS;

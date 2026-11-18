@@ -9,130 +9,82 @@ Built on top of a cross-platform C development framework supporting **Windows** 
 ## Table of Contents
 
 1. [Project Overview & Status](#project-overview--status)
-2. [Implemented Features (TP01)](#implemented-features-tp01)
+2. [Implemented Features](#implemented-features)
 3. [Controls & Key Bindings](#controls--key-bindings)
 4. [Project Structure](#project-structure)
 5. [Prerequisites & Toolchain](#prerequisites--toolchain)
 6. [Building & Running](#building--running)
-7. [Assets & Dependencies](#assets--dependencies)
-8. [Code Quality & Tooling](#code-quality--tooling)
-9. [Make Targets Reference](#make-targets-reference)
-10. [License](#license)
+7. [Unit Testing](#unit-testing)
+8. [Assets & Dependencies](#assets--dependencies)
+9. [Code Quality & Tooling](#code-quality--tooling)
+10. [Make Targets Reference](#make-targets-reference)
+11. [License](#license)
 
 ---
 
 ## Project Overview & Status
 
-The objective of this project is to build a complete graphical Minesweeper game using SDL2 in C. Development progresses across several practical lab steps (TPs):
+The objective of this project is to build a complete graphical Minesweeper game using SDL2 in C. Development progressed across six practical lab steps (TP01) followed by gameplay polish, dynamic board scaling, code optimization, and unit testing:
 
-- **TP01 - Step 1**: Initial window creation, event handling (mouse and keyboard input), random number generation, dynamic BMP texture loading, and tile rendering at position `(0, 0)`.
-- **TP01 - Step 2**: Unified texture array, 2D grid matrix, mouse grid coordinate mapping, and basic grid rendering.
-- **TP01 - Step 3**: Modularized architecture (`definition.h`, `demineur.h`, `demineur.c`), game state machine (`STATE_IDLE`, `STATE_RUN`, `STATE_LOST`, `STATE_WIN`), grid initialization with `creationGrid()`, and bomb click handling with `showBomb()`.
-- **TP01 - Step 4**: Upgraded `checkCaseAround()` with full 8-neighbor adjacency checking and grid boundary validation (*effets de bords*), displaying neighbor mine counts `1` to `8` or `empty.bmp`.
-- **TP01 - Step 5**: Refactored texture indexing (`listoftexture_t`), structured cell board (`case_t`), and right-click flag toggling (`toggleFlag`).
-- **TP01 - Step 6 (Current Status)**:
-  - Recursive cascade opening (flood-fill expansion) in `checkCaseAround()` when uncovering cells with zero adjacent mines.
-  - Automatic victory detection with `checkWin()`, supporting both win conditions: opening all non-bomb tiles or correctly marking all bombs with flags.
-  - Celebratory victory sequence (`winAnimation()`): guarantees all remaining bombs are flagged, sweeps a golden celebratory wave across the board, pulses all flags with an emerald shimmer, and renders the final victory board cleanly.
-  - Live game timer tracking elapsed seconds since pressing `S`, updating dynamically in the window title and reporting the final completion time upon victory.
-  - State machine transition to `STATE_WIN` displaying victory console message and allowing game restart via `S`.
+- **TP01 - Step 1**: Initial window creation, event loop setup, and BMP texture loading.
+- **TP01 - Step 2**: Unified texture array, 2D grid matrix, mouse-to-grid coordinate mapping, and full board rendering.
+- **TP01 - Step 3**: Modularized architecture (`definition.h`, `demineur.h`, `demineur.c`), game state machine (`STATE_IDLE`, `STATE_RUN`, `STATE_LOST`, `STATE_WIN`), grid initialization with `creationGrid()`, and bomb reveal with `showBomb()`.
+- **TP01 - Step 4**: Upgraded `checkCaseAround()` with 8-neighbor mine counting and boundary checks (*effets de bords*).
+- **TP01 - Step 5**: Texture enum refactoring (`listoftexture_t`), structured cell representation (`case_t`), and right-click flag toggling (`toggleFlag()`).
+- **TP01 - Step 6**: Recursive flood-fill expansion for empty areas (`checkCaseAround()`) and automatic victory detection (`checkWin()`).
+- **Post-TP Enhancements (Current Status)**:
+  - Dynamic progressive `NB_BOMBS` scaling formula with compile-time clamping (`20x50` default board = 1,000 cells / 115 mines).
+  - Live elapsed game timer in the SDL window title and victory completion report.
+  - Celebratory victory animation (`winAnimation()`) with sequential auto-flagging, automatic reveal of remaining safe cells, diagonal golden light wave, and emerald flag pulse.
+  - Optimized single-present flood-fill rendering (`revealCellRecursive()`), decoupled headless-safe core logic, removal of legacy TP01 Step 1–2 debug scaffolding, and a complete unit test suite (`tests/test_demineur.c`).
 
 ---
 
-## Implemented Features (TP01 - Steps 1 to 6)
+## Implemented Features
 
+- **Dynamic Board & Progressive Bomb Scaling (`definition.h`)**:
+  - Configurable board dimensions (`MAX_LINE = 20`, `MAX_COLUMN = 50`, tile size `35x35` px, resulting in a `1750 x 700` window).
+  - Progressive mine count macro:
+    $$\text{RAW\_NB\_BOMBS} = \left\lfloor \frac{\text{TOTAL\_CELLS}}{10} \right\rfloor + \left\lfloor \frac{\text{TOTAL\_CELLS}}{65} \right\rfloor$$
+  - Integrated safety clamping ensures `1 <= NB_BOMBS < TOTAL_CELLS` (when `TOTAL_CELLS >= 2`), guaranteeing a playable, winnable board at any size (115 bombs on the `20x50` board).
 - **Victory Celebration & Visual Feedback (`winAnimation`)**:
-  - Automatically ensures all 10 mines display their flags upon winning (even when won via tile clearing).
-  - Sweeps a diagonal golden celebratory ripple across the board using hardware-accelerated translucent blend primitives.
-  - Flashes an emerald green victory pulse on all flagged mines before settling into the clean final board state.
+  - Automatically reveals flags on any remaining unflagged mines when winning via tile clearance, and opens all remaining safe cells (`open = true`, `flag = false`) so empty boxes show their cleared state.
+  - Synchronizes both SDL swap buffers and sweeps a diagonal golden wave across the grid using hardware-accelerated blend primitives (`SDL_BLENDMODE_BLEND`).
+  - Flashes an emerald green victory pulse over all flagged mines before settling onto the clean final board.
 - **Elapsed Game Timer**:
-  - Automatically records the timestamp whenever `S` starts or resets a game.
-  - Dynamically updates the window title in real-time during `STATE_RUN` (`Minesweeper 0.1.0 | Time: mm:ss`).
-  - Displays the total elapsed time in the title and console upon victory:
+  - Records `SDL_GetTicks()` whenever `S` starts or restarts a match.
+  - Dynamically updates the window title in real time during `STATE_RUN` (`Minesweeper 0.1.0 | Time: mm:ss`) using `SDL_WaitEventTimeout`.
+  - Reports final completion time in the window title and console upon victory:
     ```text
     Win!!!
     Time elapsed: 00:42 (42 seconds)
     Press 's' to restart the game.
     ```
 - **Automatic Victory Detection (`checkWin`)**:
-  - Automatically evaluates game board state after every left-click or flag toggle.
-  - Supports both victory paths:
-    - **Tile Clearance**: All 90 safe non-bomb tiles are successfully opened.
-    - **Bomb Flagging**: All 10 mines are accurately flagged with no erroneous flags placed.
-  - Transitions to `STATE_WIN` and prints:
-    ```text
-    Win!!!
-    Press 's' to restart the game.
-    ```
-- **Recursive Cascade / Flood Fill Expansion**:
-  - Implemented in `checkCaseAround()`: when a safe tile with 0 neighboring mines is opened, it recursively discovers and reveals all adjacent unopened, unflagged neighbors.
-  - Bounded recursion terminates naturally at numbered border tiles (1 to 8) and grid limits without cycle risks.
+  - Single-pass evaluation after every left-click or flag toggle supporting both win paths:
+    - **Tile Clearance**: All safe non-bomb cells are opened.
+    - **Bomb Flagging**: Every bomb is accurately flagged with zero false flags.
+- **Recursive Cascade / Flood Fill Expansion (`checkCaseAround`)**:
+  - Uses `revealCellRecursive()` to open safe tiles and recursively cascade into all unopened, unflagged neighbors whenever adjacent mine count is `0`.
+  - Performs only a single `SDL_RenderPresent()` once the entire cascade completes, maximizing rendering efficiency.
 - **Flag Marking & Toggle (`toggleFlag`)**:
-  - Right-click toggles a flag marker on covered tiles.
-  - Prevents opening (`checkCaseAround` / `showBomb`) on any cell marked with a flag.
-  - Prevents placing flags on already-opened tiles.
-- **Cell Structure (`case_t`)**:
-  - Encapsulates per-tile state (`bomb`, `open`, `flag`).
-  - Replaces raw byte grid with a structured `case_t grid[MAX_LINE][MAX_COLUMN]`.
-- **Texture Enum Refactoring (`listoftexture_t`)**:
-  - Type-safe texture index naming (`eEmpty`, `eOne`..`eEight`, `eCase`, `eFlag`, `eBomb`, `eRedbomb`, `eNberOfTexture`).
-  - Standardized `SDL_QueryTexture` and `SDL_RenderCopy` calls across all rendering routines.
-- **Adjacent Mine Detection (`checkCaseAround`)**:
-  - Checks the 8 surrounding cells for any clicked non-bomb tile.
-  - Implements strict boundary checking (`nl >= 0 && nl < MAX_LINE && nc >= 0 && nc < MAX_COLUMN`) to prevent edge overflow.
-  - Renders the corresponding sprite: blank tile (`empty.bmp`) if 0 bombs, or numerical indicators 1 to 8 (`one.bmp` to `eight.bmp`).
-- **Modular Architecture**:
-  - `include/definition.h`: Central repository for game constants (`MAX_LINE`, `MAX_COLUMN`, `CASE_WIDTH`, `CASE_HEIGHT`, `NB_BOMBS`), state codes, and texture indices.
-  - `include/demineur.h` & `src/demineur.c`: Encapsulated game logic and rendering functions (`creationGrid`, `showBomb`, `checkCaseAround`).
-- **Game State Machine**:
-  - `STATE_IDLE`: Initial state waiting for the player to press `S`.
-  - `STATE_RUN`: Active game state processing grid clicks.
-  - `STATE_LOST`: Game over state after detonating a mine; allows restarting by pressing `S`.
-  - `STATE_WIN`: Victory state (prepared for subsequent steps).
-- **Window Management**:
-  - SDL2 initialized with accelerated rendering (`SDL_RENDERER_ACCELERATED`).
-  - Window dimensions: `350 x 350` pixels (`WINDOW_WIDTH` / `WINDOW_HEIGHT`).
-  - Window title: dynamically injected project name and version.
-- **Command-line Interface**:
-  - Supports `--version` flag to print the current project version.
-- **Unified Texture Array**:
-  - `SDL_Texture *textures[eNberOfTexture]` indexed by `listoftexture_t`.
-  - Batch-loads all 13 BMP textures from `img/` and immediately frees intermediate `SDL_Surface` structures.
-  - Clean destruction of all textures in a loop on exit.
-- **2D Game Grid & Random Bomb Placement**:
-  - `case_t grid[MAX_LINE][MAX_COLUMN]` representing the 10x10 board.
-  - Pressing `S` (`Start`) resets the grid and guarantees exactly 10 unique bombs placed at random non-overlapping coordinates.
-  - Renders all 10x10 covered tiles (`case.bmp`) at `35x35` pixel increments to fill the `350x350` window.
-- **Mouse Input & Grid Interaction**:
-  - Captures `SDL_MOUSEBUTTONDOWN` and retrieves coordinates with `SDL_GetMouseState(&x, &y)`.
-  - Maps pixel coordinates directly to grid indices: `col = x / CASE_WIDTH` and `line = y / CASE_HEIGHT` (0 to 9).
-  - Handles bomb clicks via `showBomb()` and safe clicks via `checkCaseAround()`.
-- **Keyboard Event Handling**:
-  - Captures `SDL_KEYDOWN` events using `SDL_Scancode`.
-  - Keys `1` through `8` (top row and keypad): renders the corresponding number tile at `(0, 0)`.
-  - Keys `B`, `C`, `E`, `F`, `R`: renders Bomb, Case, Empty, Flag, and Red Bomb tiles at `(0, 0)`.
-  - Key `N`: generates and prints a random integer in the range `[1, 10]`.
-  - Key `S`: starts/resets the game board when not currently in an active run.
-  - Key `ESC`: cleanly quits the application.
+  - Right-click toggles flag markers on covered tiles.
+  - Guards prevent opening flagged cells or flagging already-opened cells.
+- **Modular Architecture & Direct Texture Indexing**:
+  - `listoftexture_t` aligns `eEmpty = 0` through `eEight = 8` directly with neighbor counts `0..8` for branchless $O(1)$ texture lookup.
+  - `case_t` encapsulates per-cell `bomb`, `open`, and `flag` states.
+  - Core logic in `src/demineur.c` safely handles `nullptr` renderer/texture pointers so unit tests can execute headlessly.
 
 ---
 
 ## Controls & Key Bindings
 
-| Input | Action / Output | Rendered Tile / Effect |
+| Input | Action | Effect |
 |---|---|---|
-| **`S`** | Console: `Start` | Resets board, places 10 bombs, draws 10x10 grid |
-| **Left Click** | Console: `Mouse event button down`, `x/y`, `col/line`, `left click` | — |
-| **Right Click** | Console: `Mouse event button down`, `x/y`, `col/line`, `right click` | — |
-| **Middle Click** | Console: `Mouse event button down`, `x/y`, `col/line`, `middle click` | — |
-| **`1` .. `8`** | Console: `<1..8> down event` | Tile `1` .. `8` (`one.bmp` .. `eight.bmp`) at `(0, 0)` |
-| **`B`** | Console: `B down event` | Mine / Bomb (`bomb.bmp`) at `(0, 0)` |
-| **`C`** | Console: `C down event` | Hidden / Covered Case (`case.bmp`) at `(0, 0)` |
-| **`E`** | Console: `E down event` | Empty revealed tile (`empty.bmp`) at `(0, 0)` |
-| **`F`** | Console: `F down event` | Flag (`flag.bmp`) at `(0, 0)` |
-| **`N`** | Console: `N down event` + random number `[1, 10]` | — |
-| **`R`** | Console: `R down event` | Exploded / Red Mine (`redbomb.bmp`) at `(0, 0)` |
-| **`Escape`** | Exits the application | Clean resource deallocation |
+| **`S`** | Start / Restart Game | Resets board, places `NB_BOMBS` random mines, starts timer (`STATE_IDLE`, `STATE_LOST`, `STATE_WIN` $\rightarrow$ `STATE_RUN`) |
+| **Left Click** | Reveal Cell | Opens covered, unflagged cell (cascades on `0` mines, reveals all mines on detonation) |
+| **Right Click** | Toggle Flag | Marks or unmarks an unopened cell with a flag (`flag.bmp` / `case.bmp`) |
+| **`Escape`** / **Close** | Quit | Cleanly frees SDL textures, renderer, and window, then exits |
 
 ---
 
@@ -142,20 +94,20 @@ The objective of this project is to build a complete graphical Minesweeper game 
 .
 ├── config.mk                 # Project configuration (binary name, C standard, compiler flags)
 ├── Makefile                  # Portable build engine (POSIX sh & Windows cmd.exe)
-├── compile_commands.json     # Clang compilation database (auto-generated)
+├── compile_commands.json     # Clang compilation database (for clangd & clang-tidy)
 ├── .clang-format             # Code formatting rules
 ├── .clang-tidy               # Static analysis rules for modern C
 ├── LICENSE                   # MIT License
 ├── README.md                 # Project documentation
 │
 ├── src/                      # C source files
-│   ├── main.c                # Main game loop & event dispatcher
-│   ├── demineur.c            # Grid creation, bomb revealing & case handling
+│   ├── main.c                # Main game loop, SDL lifecycle, timer & event dispatcher
+│   ├── demineur.c            # Core game logic, flood-fill, win/loss & animations
 │   └── README.md
 │
 ├── include/                  # Header files
-│   ├── definition.h          # Global constants, dimensions, game states & texture enums
-│   ├── demineur.h            # Core gameplay function declarations
+│   ├── definition.h          # Global constants, bomb scaling macro, states & core types
+│   ├── demineur.h            # Documented public gameplay function declarations
 │   ├── SDL2/                 # SDL2 library headers
 │   └── README.md
 │
@@ -175,12 +127,13 @@ The objective of this project is to build a complete graphical Minesweeper game 
 │   └── SDL2.dll              # SDL2 Windows runtime DLL
 │
 ├── tests/                    # Unit testing suite
+│   ├── test_demineur.c       # Unit tests for grid creation, flags, flood-fill & win logic
 │   ├── test_framework.h      # Minimal dependency-free test macros
 │   └── README.md
 │
 └── build/                    # Generated build outputs (ignored by git)
     ├── debug/                # Debug artifacts (-g3 -O0 -DDEBUG)
-    │   ├── bin/              # Minesweeper.exe, SDL2.dll, img/
+    │   ├── bin/              # Minesweeper.exe, test_demineur.exe, SDL2.dll, img/
     │   └── obj/              # Object and dependency files
     └── release/              # Release artifacts (-O2 -DNDEBUG -s)
 ```
@@ -233,7 +186,40 @@ mingw32-make clean
 If compiling directly without Make:
 
 ```bash
-gcc -std=c23 -Wall -Wextra -Iinclude -Isrc src/main.c -Llib -lSDL2main -lSDL2 -o build/debug/bin/Minesweeper.exe
+gcc -std=c23 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wundef \
+    -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition \
+    -Iinclude src/main.c src/demineur.c -Llib -Wl,--as-needed \
+    -Wl,--start-group lib/libSDL2.dll.a lib/libSDL2main.a -Wl,--end-group \
+    -lm -o build/debug/bin/Minesweeper.exe
+```
+
+---
+
+## Unit Testing
+
+Unit tests reside in [tests/test_demineur.c](tests/test_demineur.c) and leverage [tests/test_framework.h](tests/test_framework.h) to verify core game mechanics headlessly (`renderer = nullptr`, `texture = nullptr`):
+
+- `test_constants_and_macros`: Board dimensions, progressive `NB_BOMBS` bounds, and `listoftexture_t` alignment.
+- `test_creation_grid`: Clean grid reset and exact `NB_BOMBS` unique mine placement.
+- `test_toggle_flag`: Flag toggling, open-tile protection, and out-of-bounds guards.
+- `test_check_case_around_numbered_and_guards`: Single-cell reveal on numbered tiles, flag protection, bomb protection, and boundary guards.
+- `test_check_case_around_flood_fill`: Recursive flood-fill cascade stopping cleanly at numbered borders and flags.
+- `test_check_win_conditions`: Both win conditions (all bombs flagged vs. all safe tiles opened) and false-flag rejection.
+- `test_win_animation_auto_flags`: Automatic flagging of remaining bombs and revealing of remaining safe cells during victory processing.
+
+### Running Tests
+
+```bash
+# Via Make
+mingw32-make test
+
+# Or directly with GCC
+gcc -std=c23 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wundef \
+    -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition \
+    -Iinclude -Itests tests/test_demineur.c src/demineur.c -Llib \
+    -Wl,--as-needed -Wl,--start-group lib/libSDL2.dll.a lib/libSDL2main.a \
+    -Wl,--end-group -lm -o build/debug/bin/test_demineur.exe
+./build/debug/bin/test_demineur.exe
 ```
 
 ---
@@ -272,9 +258,11 @@ The project uses drop-in zero-friction linking:
 | `all` *(default)* | Build executable in debug mode (`build/debug/bin/`) | `mingw32-make` |
 | `release` | Build executable in release mode (`build/release/bin/`) | `mingw32-make release` |
 | `run` | Build and launch the game | `mingw32-make run` |
+| `test` | Build and execute all unit test suites (`tests/test_*.c`) | `mingw32-make test` |
 | `clean` | Remove build directory and compiled objects | `mingw32-make clean` |
 | `rebuild` | Clean and rebuild from scratch | `mingw32-make rebuild` |
 | `format` | Auto-format source code with clang-format | `mingw32-make format` |
+| `format-check` | Verify formatting compliance without modifying files | `mingw32-make format-check` |
 | `tidy` | Perform static analysis with clang-tidy | `mingw32-make tidy` |
 | `info` | Print active compiler flags, paths, and toolchains | `mingw32-make info` |
 
