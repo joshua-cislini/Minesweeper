@@ -7,9 +7,9 @@
 #define DEFINITION_H
 
 /**
- * Prevent SDL2 from redefining `main()` to `SDL_main`, ensuring both the
- * application (`src/main.c`) and standalone unit tests (`tests/test_*.c`)
- * link cleanly with standard `main()` signatures.
+ * Prevent SDL2 from redefining main() to SDL_main, ensuring both the
+ * application (src/main.c) and standalone unit tests (tests/test_*.c)
+ * link cleanly with standard main() signatures.
  */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
@@ -33,15 +33,15 @@
 
 /**
  * Unclamped progressive mine count:
- * - Base 10% mine density (`TOTAL_CELLS / 10`)
+ * - Base 10% mine density (TOTAL_CELLS / 10)
  * - Progressive difficulty bonus (+1 bomb per 65 cells)
  */
 #define RAW_NB_BOMBS (((TOTAL_CELLS) / 10) + ((TOTAL_CELLS) / 65))
 
 /**
  * Clamped number of mines placed on the board.
- * Guarantees at least 1 bomb (when `TOTAL_CELLS >= 2`) and strictly fewer than
- * `TOTAL_CELLS` so at least one safe cell always remains openable.
+ * Guarantees at least 1 bomb (when TOTAL_CELLS >= 2) and strictly fewer than
+ * TOTAL_CELLS so at least one safe cell always remains openable.
  */
 #define NB_BOMBS ((TOTAL_CELLS) <= 1 ? 0 : (RAW_NB_BOMBS) < 1 ? 1 \
 															  : ((RAW_NB_BOMBS) >= (TOTAL_CELLS) ? ((TOTAL_CELLS) - 1) : (RAW_NB_BOMBS)))
@@ -58,8 +58,8 @@
 /**
  * @brief Indices for the loaded BMP sprite array.
  *
- * Notice that `eEmpty` (0) through `eEight` (8) intentionally align with
- * neighbor bomb counts `0..8` to enable O(1) direct array indexing without
+ * Notice that eEmpty (0) through eEight (8) intentionally align with
+ * neighbor bomb counts 0..8 to enable O(1) direct array indexing without
  * conditional branching.
  */
 typedef enum {

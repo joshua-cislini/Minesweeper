@@ -16,7 +16,7 @@
 PROJECT ?= $(PROJECT_DIR_NAME)
 
 # Exposed to the code as the PROJECT_VERSION string macro.
-VERSION ?= 0.1.1
+VERSION ?= 0.1.2
 
 # What to build:
 #   executable - a program                     (build/<mode>/bin/<name>[.exe])

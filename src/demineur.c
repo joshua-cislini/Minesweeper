@@ -10,17 +10,17 @@
 /* --- Internal Helpers ---------------------------------------------------- */
 
 /**
- * @brief Checks whether grid coordinates `(x, y)` fall inside the board bounds.
+ * @brief Checks whether grid coordinates (x, y) fall inside the board bounds.
  */
 static bool isWithinBounds(int x, int y) {
 	return (bool)((x >= 0 && x < MAX_COLUMN && y >= 0 && y < MAX_LINE) != 0);
 }
 
 /**
- * @brief Counts mines in the 8 cells surrounding `(x, y)`.
+ * @brief Counts mines in the 8 cells surrounding (x, y).
  *
  * Performs strict boundary checks (*effets de bords*) so edge and corner cells
- * never read outside `grid`.
+ * never read outside grid.
  */
 static int countNeighborBombs(const case_t grid[MAX_LINE][MAX_COLUMN], int x, int y) {
 	int bomb_count = 0;
@@ -40,9 +40,9 @@ static int countNeighborBombs(const case_t grid[MAX_LINE][MAX_COLUMN], int x, in
 }
 
 /**
- * @brief Blits a single sprite texture at grid cell `(x, y)`.
+ * @brief Blits a single sprite texture at grid cell (x, y).
  *
- * Safely no-ops if `renderer` or `tex` is `nullptr` (supporting headless tests).
+ * Safely no-ops if renderer or tex is nullptr (supporting headless tests).
  */
 static void drawTile(SDL_Renderer *renderer, SDL_Texture *tex, int x, int y) {
 	if(renderer == nullptr || tex == nullptr) {
@@ -55,7 +55,7 @@ static void drawTile(SDL_Renderer *renderer, SDL_Texture *tex, int x, int y) {
 }
 
 /**
- * @brief Renders a single cell `(x, y)` according to its current `case_t` state.
+ * @brief Renders a single cell (x, y) according to its current case_t state.
  */
 static void renderCell(SDL_Renderer *renderer, SDL_Texture **texture, const case_t grid[MAX_LINE][MAX_COLUMN], int x, int y) {
 	if(!isWithinBounds(x, y) || renderer == nullptr || texture == nullptr) {
@@ -96,12 +96,12 @@ static void renderBoard(SDL_Renderer *renderer, SDL_Texture **texture, const cas
 }
 
 /**
- * @brief Recursively opens cell `(x, y)` and empty neighbors without presenting.
+ * @brief Recursively opens cell (x, y) and empty neighbors without presenting.
  *
  * Calling this helper instead of presenting on every recursive step ensures that
- * a large flood-fill triggers only a single `SDL_RenderPresent` at the top level.
+ * a large flood-fill triggers only a single SDL_RenderPresent at the top level.
  *
- * @return `true` if at least one cell was opened, `false` otherwise.
+ * @return true if at least one cell was opened, false otherwise.
  */
 static bool revealCellRecursive(SDL_Renderer *renderer, SDL_Texture **texture, case_t grid[MAX_LINE][MAX_COLUMN], int x, int y) {
 	if(!isWithinBounds(x, y)) {

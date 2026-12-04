@@ -20,28 +20,28 @@
 #define PROJECT_VERSION "0.1.1"
 #endif
 
-/** Paths to all BMP tile textures indexed by `listoftexture_t`. */
+/** Paths to all BMP tile textures indexed by listoftexture_t. */
 static const char *const texture_files[eNberOfTexture] = {
-		[eEmpty] = "img\\empty.bmp",
-		[eOne] = "img\\one.bmp",
-		[eTwo] = "img\\two.bmp",
-		[eThree] = "img\\three.bmp",
-		[eFour] = "img\\four.bmp",
-		[eFive] = "img\\five.bmp",
-		[eSix] = "img\\six.bmp",
-		[eSeven] = "img\\seven.bmp",
-		[eEight] = "img\\eight.bmp",
-		[eCase] = "img\\case.bmp",
-		[eFlag] = "img\\flag.bmp",
-		[eBomb] = "img\\bomb.bmp",
-		[eRedbomb] = "img\\redbomb.bmp",
+	[eEmpty] = "img\\empty.bmp",
+	[eOne] = "img\\one.bmp",
+	[eTwo] = "img\\two.bmp",
+	[eThree] = "img\\three.bmp",
+	[eFour] = "img\\four.bmp",
+	[eFive] = "img\\five.bmp",
+	[eSix] = "img\\six.bmp",
+	[eSeven] = "img\\seven.bmp",
+	[eEight] = "img\\eight.bmp",
+	[eCase] = "img\\case.bmp",
+	[eFlag] = "img\\flag.bmp",
+	[eBomb] = "img\\bomb.bmp",
+	[eRedbomb] = "img\\redbomb.bmp",
 };
 
 /**
- * @brief Updates the SDL window title with the project name, status, and optional `mm:ss` timer.
+ * @brief Updates the SDL window title with the project name, status, and optional mm:ss timer.
  *
  * @param window          Active SDL window.
- * @param status          Short status text (e.g. `"Time"`, `"WINNER! Time"`, `"Game Over"`).
+ * @param status          Short status text (e.g. "Time", "WINNER! Time", "Game Over").
  * @param elapsed_seconds Non-negative elapsed time in seconds.
  */
 static void updateWindowTitle(SDL_Window *window, const char *status, int elapsed_seconds) {
@@ -69,7 +69,7 @@ static void handleVictory(SDL_Window *window, SDL_Renderer *renderer, SDL_Textur
 }
 
 int main(int argc, char *argv[]) {
-	/* Support `--version` CLI query without initializing a GUI window. */
+	/* Support --version CLI query without initializing a GUI window. */
 	if(argc > 1 && strcmp(argv[1], "--version") == 0) {
 		printf("%s %s\n", PROJECT_NAME, PROJECT_VERSION);
 		return EXIT_SUCCESS;
