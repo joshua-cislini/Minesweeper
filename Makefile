@@ -65,6 +65,7 @@ AUTO_LINK_EXCLUDE   ?=
 MAIN_SRC            ?= $(SRC_DIR)/main.c
 COMPILE_COMMANDS    ?= 1
 CLANG_FORMAT        ?= clang-format
+FORMAT_EXCLUDE      ?= $(INC_DIR)/SDL2/% $(INC_DIR)/third_party/% $(INC_DIR)/vendor/% $(INC_DIR)/external/% $(INC_DIR)/deps/%
 CLANG_TIDY          ?= clang-tidy
 PKG_CONFIG          ?= pkg-config
 ARGS                ?=
@@ -210,6 +211,7 @@ TEST_SUPPORT_OBJECTS := $(call to_obj,$(TEST_SUPPORT))
 ALL_OBJECTS          := $(call to_obj,$(ALL_SOURCES))
 
 FORMAT_FILES := $(sort $(foreach d,$(SRC_DIR) $(INC_DIR) $(TEST_DIR),$(call rwildcard,$d,*.c) $(call rwildcard,$d,*.h)))
+FORMAT_FILES := $(filter-out $(FORMAT_EXCLUDE),$(FORMAT_FILES))
 
 # --- Recursive Include, Library, and Runtime Discovery -----------------------
 #  - include/ and src/ (plus all nested subdirectories) are added to include paths

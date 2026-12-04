@@ -110,6 +110,8 @@ MAIN_SRC ?= $(SRC_DIR)/main.c
 COMPILE_COMMANDS ?= 1
 
 CLANG_FORMAT ?= clang-format
+# Paths/patterns in src/, include/, or tests/ to exclude from `make format` / `make format-check`.
+FORMAT_EXCLUDE ?= $(INC_DIR)/SDL2/% $(INC_DIR)/third_party/% $(INC_DIR)/vendor/% $(INC_DIR)/external/% $(INC_DIR)/deps/%
 CLANG_TIDY   ?= clang-tidy
 PKG_CONFIG   ?= pkg-config
 

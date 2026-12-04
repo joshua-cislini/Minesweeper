@@ -1,0 +1,13 @@
+# Third-party libraries and generated directories
+include/SDL2/*
+include/third_party/*
+include/vendor/*
+include/external/*
+include/deps/*
+lib/*
+vendor/*
+third_party/*
+external/*
+deps/*
+build/*
+.cache/*
